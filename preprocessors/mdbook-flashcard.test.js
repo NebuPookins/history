@@ -42,6 +42,11 @@ test("parseFlashcardBlock drops blank continuation lines without breaking the fi
   assert.equal(fields.back, "Line one.\nLine two.");
 });
 
+test("parseFlashcardBlock accepts a value that starts on the line after its key", () => {
+  const fields = parseFlashcardBlock("front:\n  Who?\nback:\n  Line one.\n  Line two.");
+  assert.deepEqual(fields, { front: "Who?", back: "Line one.\nLine two." });
+});
+
 test("parseFlashcardBlock ignores lines before any known field starts", () => {
   const fields = parseFlashcardBlock("not a field: value\nfront: Q?");
   assert.deepEqual(fields, { front: "Q?" });

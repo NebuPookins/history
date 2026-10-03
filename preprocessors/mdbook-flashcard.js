@@ -39,7 +39,8 @@ function parseFlashcardBlock(body) {
       currentKey = candidateKey;
     } else if (currentKey) {
       const trimmed = line.trim();
-      if (trimmed !== "") fields[currentKey] += "\n" + trimmed;
+      // No separator if the value only starts below its key ("back:" alone).
+      if (trimmed) fields[currentKey] += (fields[currentKey] ? "\n" : "") + trimmed;
     }
   });
   return fields;
