@@ -88,7 +88,7 @@ test("processContent only ends a flashcard at a closing fence on its own line", 
   const md = "```flashcard\nfront: Q?\nback: Written as ```x``` in Markdown.\n```\n\nafter";
   const out = processContent(md);
   assert.ok(out.includes("Written as ```x``` in Markdown."));
-  assert.ok(out.endsWith("</div>\n\nafter"));
+  assert.match(out, /<\/div>\n\s*\nafter$/);
 });
 
 test("processContent doesn't let a card closed mid-line swallow the content after it", () => {
@@ -99,11 +99,21 @@ test("processContent doesn't let a card closed mid-line swallow the content afte
   assert.ok(out.includes('<p class="flashcard-question">QB?</p>'));
 });
 
+test("processContent separates the card from text directly adjacent to its fences with blank lines", () => {
+  // Without a blank line, CommonMark would treat the following line as part
+  // of the raw HTML block and leave its Markdown unrendered.
+  const md = "before\n```flashcard\nfront: Q?\nback: A.\n```\n**after**";
+  const out = processContent(md);
+  assert.match(out, /^before\n\s*\n<div class="flashcard">/);
+  assert.match(out, /<\/div>\n\s*\n\*\*after\*\*$/);
+});
+
 test("processContent accepts CRLF line endings including the closing fence", () => {
   const md = "```flashcard\r\nfront: Q?\r\nback: A.\r\n```\r\nafter";
   const out = processContent(md);
   assert.ok(out.includes('<p class="flashcard-answer">A.</p>'));
   assert.ok(!out.includes("```"));
+  assert.match(out, /<\/div>\n\s*\nafter$/);
 });
 
 test("processContent ignores a flashcard fence that doesn't start its line", () => {

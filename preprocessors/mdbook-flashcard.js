@@ -83,11 +83,15 @@ ${imgTag}
 // stays visible as a code block instead of swallowing the content after it.
 const FLASHCARD_FENCE = /^[ \t]*```flashcard[ \t]*\r?\n((?:(?![ \t]*```)[^\n]*\n)*)[ \t]*```[ \t]*\r?$/gm;
 
+// The card is emitted as a raw HTML block, which in CommonMark only ends at a
+// blank line. Pad it with blank lines on both sides so that text written
+// directly after the closing fence (as is legal after a code fence) is still
+// parsed as Markdown rather than absorbed into the HTML block verbatim.
 function processContent(content) {
-  return content.replace(FLASHCARD_FENCE, (_match, body) => {
-    const fields = parseFlashcardBlock(body);
-    return renderFlashcard(fields);
-  });
+  return content.replace(
+    FLASHCARD_FENCE,
+    (_match, body) => `\n${renderFlashcard(parseFlashcardBlock(body))}\n`
+  );
 }
 
 // book.items is an array of entries, each either {"Chapter": {...}},
