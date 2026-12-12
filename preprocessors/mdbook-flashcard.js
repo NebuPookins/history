@@ -74,24 +74,87 @@ ${imgTag}
 </div>`;
 }
 
-// Matches ```flashcard ... ``` fenced blocks, non-greedy across lines.
-// Trailing spaces/tabs after "flashcard" (a common copy-paste artifact) are
-// tolerated so such blocks aren't silently left as unrendered code fences.
-// As in Markdown, both fences must sit on their own lines, so a "```" inside
-// a field value doesn't end the card early. The body may not cross another
-// fence line, so a malformed card (e.g. closed at the end of its last line)
-// stays visible as a code block instead of swallowing the content after it.
-const FLASHCARD_FENCE = /^[ \t]*```flashcard[ \t]*\r?\n((?:(?![ \t]*```)[^\n]*\n)*)[ \t]*```[ \t]*\r?$/gm;
+// A fence line opens or closes a fenced code block: three or more backticks
+// or tildes, then an optional info string (e.g. "flashcard"). As in
+// CommonMark, a backtick fence's info string may not contain backticks, so a
+// line like "```x``` is code" is inline code rather than a fence.
+const FENCE_LINE = /^[ \t]*(`{3,}|~{3,})(.*?)[ \t]*\r?$/;
 
+function parseFence(line) {
+  const match = FENCE_LINE.exec(line);
+  if (!match) return null;
+  const [, run, info] = match;
+  return run[0] === "`" && info.includes("`")
+    ? null
+    : { char: run[0], length: run.length, info: info.trim() };
+}
+
+// A block is closed by a bare fence of the same character, at least as long.
+const closes = (opener, fence) =>
+  fence !== null && fence.char === opener.char && fence.length >= opener.length && fence.info === "";
+
+const isFlashcardOpener = (fence) => fence.char === "`" && fence.length === 3 && fence.info === "flashcard";
+
+function findIndexFrom(lines, from, predicate) {
+  for (let i = from; i < lines.length; i++) if (predicate(lines[i])) return i;
+  return -1;
+}
+
+// A card's body may not cross any line starting with ```, so a malformed card
+// (e.g. closed at the end of its last line) stays visible as a code block
+// instead of swallowing the content after it. Returns -1 for such a card.
+function cardEnd(lines, start, opener) {
+  const end = findIndexFrom(lines, start + 1, (line) => /^[ \t]*```/.test(line));
+  return end !== -1 && closes(opener, parseFence(lines[end])) ? end : -1;
+}
+
+// Any other fenced block runs to its closing fence. Returns -1, passing the
+// opener over, if the block is never closed or if a card opens inside a block
+// that the card's own closing ``` would end (so it can't be a nested example).
+// CommonMark would extend such a block further, but a line that only looks
+// like a fence (inside an indented code block or a raw HTML block such as
+// <pre>) would then hide the cards below it.
+const BARE_CARD_FENCE = { char: "`", length: 3, info: "" };
+
+function blockEnd(lines, start, opener) {
+  const cardCanNest = !closes(opener, BARE_CARD_FENCE);
+  const end = findIndexFrom(lines, start + 1, (line) => {
+    const fence = parseFence(line);
+    return closes(opener, fence) || (!cardCanNest && fence !== null && isFlashcardOpener(fence));
+  });
+  return end !== -1 && closes(opener, parseFence(lines[end])) ? end : -1;
+}
+
+// Replaces each ```flashcard fenced block with rendered HTML. Other fenced
+// code blocks are copied through untouched, so a flashcard shown as an
+// example inside one (e.g. in a ````markdown block) stays literal code.
+//
 // The card is emitted as a raw HTML block, which in CommonMark only ends at a
 // blank line. Pad it with blank lines on both sides so that text written
 // directly after the closing fence (as is legal after a code fence) is still
 // parsed as Markdown rather than absorbed into the HTML block verbatim.
 function processContent(content) {
-  return content.replace(
-    FLASHCARD_FENCE,
-    (_match, body) => `\n${renderFlashcard(parseFlashcardBlock(body))}\n`
-  );
+  if (!content.includes("```flashcard")) return content;
+  const lines = content.split("\n");
+  const chunks = [];
+  let i = 0;
+  while (i < lines.length) {
+    const opener = parseFence(lines[i]);
+    const isCard = opener !== null && isFlashcardOpener(opener);
+    const end = opener === null ? -1 : isCard ? cardEnd(lines, i, opener) : blockEnd(lines, i, opener);
+    if (end === -1) {
+      chunks.push([lines[i]]);
+      i += 1;
+    } else {
+      chunks.push(
+        isCard
+          ? ["", renderFlashcard(parseFlashcardBlock(lines.slice(i + 1, end).join("\n"))), ""]
+          : lines.slice(i, end + 1)
+      );
+      i = end + 1;
+    }
+  }
+  return chunks.flat().join("\n");
 }
 
 // book.items is an array of entries, each either {"Chapter": {...}},

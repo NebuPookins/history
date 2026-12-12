@@ -121,6 +121,32 @@ test("processContent ignores a flashcard fence that doesn't start its line", () 
   assert.equal(processContent(md), md);
 });
 
+test("processContent leaves a flashcard example inside a longer backtick fence as code", () => {
+  const md = "````markdown\n```flashcard\nfront: Q?\nback: A.\n```\n````\n\n```flashcard\nfront: Real?\nback: Yes.\n```";
+  const out = processContent(md);
+  assert.ok(out.startsWith("````markdown\n```flashcard\nfront: Q?\nback: A.\n```\n````\n"));
+  assert.ok(out.includes('<p class="flashcard-question">Real?</p>'));
+  assert.ok(!out.includes("Q?</p>"));
+});
+
+test("processContent leaves a flashcard example inside a tilde fence as code", () => {
+  const md = "~~~\n```flashcard\nfront: Q?\nback: A.\n```\n~~~";
+  assert.equal(processContent(md), md);
+});
+
+test("processContent still renders cards after a fence-like line that is never closed", () => {
+  const indented = "Example:\n\n    ```rust\n    fn x() {}\n\n```flashcard\nfront: Q?\nback: A.\n```";
+  const html = "<pre>\n```\n</pre>\n\n```flashcard\nfront: Q?\nback: A.\n```";
+  for (const md of [indented, html]) {
+    assert.ok(processContent(md).includes('<p class="flashcard-question">Q?</p>'));
+  }
+});
+
+test("processContent doesn't treat a line of inline code as a fence", () => {
+  const md = "```inline``` code\n\n```flashcard\nfront: Q?\nback: A.\n```";
+  assert.ok(processContent(md).includes('<p class="flashcard-question">Q?</p>'));
+});
+
 test("processContent leaves content without flashcard fences untouched", () => {
   const md = "# Title\n\nsome text";
   assert.equal(processContent(md), md);
