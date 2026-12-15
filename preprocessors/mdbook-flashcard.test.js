@@ -108,6 +108,21 @@ test("processContent separates the card from text directly adjacent to its fence
   assert.match(out, /<\/div>\n\s*\n\*\*after\*\*$/);
 });
 
+test("renderFlashcard emits no blank line, which would end the raw HTML block mid-card", () => {
+  for (const fields of [{ front: "Q", back: "A" }, { front: "Q", back: "A", url: "x.png" }]) {
+    assert.ok(!/\n\s*\n/.test(renderFlashcard(fields)));
+  }
+});
+
+test("processContent keeps a card nested in a list item indented to stay inside that item", () => {
+  const md = "1. one\n\n   ```flashcard\n   front: Q?\n   back: A.\n   ```\n\n   still one\n\n2. two";
+  const out = processContent(md);
+  const cardLines = out.split("\n").filter((line) => line.includes("<") && line.includes(">"));
+  assert.ok(cardLines.length > 0);
+  for (const line of cardLines) assert.match(line, /^ {3}</);
+  assert.ok(out.includes("\n   still one\n"));
+});
+
 test("processContent accepts CRLF line endings including the closing fence", () => {
   const md = "```flashcard\r\nfront: Q?\r\nback: A.\r\n```\r\nafter";
   const out = processContent(md);

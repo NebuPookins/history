@@ -56,22 +56,24 @@ function renderFlashcard(fields) {
   const backEscaped = escapeHtml(fields.back || "");
   const front = toHtmlLines(frontEscaped);
   const back = toHtmlLines(backEscaped);
-  const imgTag = url
-    ? `<img src="${escapeHtml(url)}" alt="${frontEscaped}">`
-    : "";
+  // Omitted rather than left as an empty line: a blank line would end the
+  // raw HTML block mid-card.
+  const imgLines = url ? [`<img src="${escapeHtml(url)}" alt="${frontEscaped}">`] : [];
 
-  return `<div class="flashcard">
-<div class="flashcard-inner">
-<div class="flashcard-front">
-${imgTag}
-<p class="flashcard-question">${front}</p>
-<p class="flashcard-hint">Click to reveal</p>
-</div>
-<div class="flashcard-back">
-<p class="flashcard-answer">${back}</p>
-</div>
-</div>
-</div>`;
+  return [
+    `<div class="flashcard">`,
+    `<div class="flashcard-inner">`,
+    `<div class="flashcard-front">`,
+    ...imgLines,
+    `<p class="flashcard-question">${front}</p>`,
+    `<p class="flashcard-hint">Click to reveal</p>`,
+    `</div>`,
+    `<div class="flashcard-back">`,
+    `<p class="flashcard-answer">${back}</p>`,
+    `</div>`,
+    `</div>`,
+    `</div>`,
+  ].join("\n");
 }
 
 // A fence line opens or closes a fenced code block: three or more backticks
@@ -125,6 +127,9 @@ function blockEnd(lines, start, opener) {
   return end !== -1 && closes(opener, parseFence(lines[end])) ? end : -1;
 }
 
+// Prefixes every line of `text` with the leading whitespace of `line`.
+const indentLike = (line, text) => text.replace(/^/gm, /^[ \t]*/.exec(line)[0]);
+
 // Replaces each ```flashcard fenced block with rendered HTML. Other fenced
 // code blocks are copied through untouched, so a flashcard shown as an
 // example inside one (e.g. in a ````markdown block) stays literal code.
@@ -132,7 +137,9 @@ function blockEnd(lines, start, opener) {
 // The card is emitted as a raw HTML block, which in CommonMark only ends at a
 // blank line. Pad it with blank lines on both sides so that text written
 // directly after the closing fence (as is legal after a code fence) is still
-// parsed as Markdown rather than absorbed into the HTML block verbatim.
+// parsed as Markdown rather than absorbed into the HTML block verbatim. Each
+// line also keeps the fence's indentation, so a card nested in a list item
+// stays inside that item instead of ending the list.
 function processContent(content) {
   if (!content.includes("```flashcard")) return content;
   const lines = content.split("\n");
@@ -145,12 +152,12 @@ function processContent(content) {
     if (end === -1) {
       chunks.push([lines[i]]);
       i += 1;
+    } else if (isCard) {
+      const card = renderFlashcard(parseFlashcardBlock(lines.slice(i + 1, end).join("\n")));
+      chunks.push(["", indentLike(lines[i], card), ""]);
+      i = end + 1;
     } else {
-      chunks.push(
-        isCard
-          ? ["", renderFlashcard(parseFlashcardBlock(lines.slice(i + 1, end).join("\n"))), ""]
-          : lines.slice(i, end + 1)
-      );
+      chunks.push(lines.slice(i, end + 1));
       i = end + 1;
     }
   }
